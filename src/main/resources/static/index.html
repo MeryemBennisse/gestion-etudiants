@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Gestion des étudiants</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 30px; max-width: 700px; }
+    h1 { color: navy; }
+    input { padding: 8px; margin-right: 6px; }
+    button { padding: 8px 14px; cursor: pointer; }
+    #message { min-height: 22px; color: #b00020; font-weight: bold; margin: 14px 0; }
+    #liste { list-style: none; padding: 0; }
+    .etudiant { padding: 8px; border-bottom: 1px solid #ddd; }
+    .etudiant button { margin-left: 10px; }
+  </style>
+</head>
+<body>
+  <h1>Gestion des étudiants</h1>
+
+  <div>
+    <input id="nom" placeholder="Nom de l'étudiant">
+    <input id="email" placeholder="Email">
+    <button id="ajouter">Ajouter</button>
+  </div>
+
+  <p id="message"></p>
+
+  <ul id="liste"></ul>
+
+  <script>
+    const API = "/api/etudiants";
+
+    function afficherMessage(texte) {
+      document.getElementById("message").textContent = texte;
+    }
+
+    async function charger() {
+      const reponse = await fetch(API);
+      const etudiants = await reponse.json();
+      const liste = document.getElementById("liste");
+      liste.innerHTML = "";
+      for (const etudiant of etudiants) {
+        const element = document.createElement("li");
+        element.className = "etudiant";
+        element.appendChild(document.createTextNode(etudiant.nom + " — " + etudiant.email + " "));
+
+        const bouton = document.createElement("button");
+        bouton.textContent = "Supprimer";
+        bouton.onclick = () => supprimer(etudiant.id);
+        element.appendChild(bouton);
+
+        liste.appendChild(element);
+      }
+    }
+
+    async function ajouter() {
+      afficherMessage("");
+      const nom = document.getElementById("nom").value;
+      const email = document.getElementById("email").value;
+
+      const reponse = await fetch(API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nom: nom, email: email })
+      });
+
+      if (reponse.ok) {
+        document.getElementById("nom").value = "";
+        document.getElementById("email").value = "";
+        await charger();
+        return;
+      }
+
+      const erreur = await reponse.json().catch(() => ({}));
+      afficherMessage(erreur.message || "Une erreur est survenue");
+    }
+
+    async function supprimer(id) {
+      await fetch(API + "/" + id, { method: "DELETE" });
+      await charger();
+    }
+
+    document.getElementById("ajouter").addEventListener("click", ajouter);
+    charger();
+  </script>
+</body>
+</html>

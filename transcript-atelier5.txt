@@ -1,0 +1,94 @@
+################ TESTS DE L'API (Atelier 5)
+
+--- 1) CREATE : ajouter Sara Alaoui -> attendu 201 ---
+HTTP 201
+{"id":1,"nom":"Sara Alaoui","email":"sara@univ.ma"}
+
+--- 2) CREATE : ajouter Karim -> attendu 201 ---
+HTTP 201
+{"id":2,"nom":"Karim Idrissi","email":"karim@univ.ma"}
+
+--- 3) READ : lister tous les etudiants ---
+[{"id":1,"nom":"Sara Alaoui","email":"sara@univ.ma"},{"id":2,"nom":"Karim Idrissi","email":"karim@univ.ma"}]
+
+--- 4) CONFLIT : email deja utilise -> attendu 409 ---
+HTTP 409
+{"message":"Cet email est déjà utilisé"}
+
+--- 5) VALIDATION : nom vide -> attendu 400 ---
+HTTP 400
+{"message":"Le nom est obligatoire"}
+
+--- 6) VALIDATION : email invalide -> attendu 400 ---
+HTTP 400
+{"message":"L'email n'est pas valide"}
+
+--- 7) READ par id : /api/etudiants/1 ---
+{"id":1,"nom":"Sara Alaoui","email":"sara@univ.ma"}
+
+--- 8) READ inexistant : /api/etudiants/999 -> attendu 404 ---
+HTTP 404
+
+--- 9) DELETE : supprimer l'etudiant 2 -> attendu 204 ---
+HTTP 204
+--- liste apres suppression ---
+[{"id":1,"nom":"Sara Alaoui","email":"sara@univ.ma"}]
+
+################ PARTIE 2.4 : analyse de l'image
+$ docker image ls gestion-etudiants-web
+REPOSITORY:TAG                 IMAGE ID       SIZE
+gestion-etudiants-web:latest   7b2d12e6d8fd   515MB
+
+--- comparaison : image de BUILD (maven+jdk) vs image FINALE (jre seul) ---
+gestion-etudiants-web:latest  515MB
+
+$ docker history gestion-etudiants-web (couches)
+CREATED BY                                      SIZE
+ENTRYPOINT ["java" "-jar" "/app/app.jar"]       0B
+EXPOSE [8080/tcp]                               0B
+USER 10001:10001                                0B
+COPY --chown=10001:10001 /build/target/*.jar…   56.7MB
+RUN /bin/sh -c useradd --system --uid 10001 …   3.3MB
+WORKDIR /app                                    8.19kB
+ENTRYPOINT ["/__cacert_entrypoint.sh"]          0B
+COPY --chmod=755 entrypoint.sh /__cacert_ent…   12.3kB
+RUN /bin/sh -c set -eux;     echo "Verifying…   12.3kB
+
+$ docker image inspect : utilisateur et port exposes
+User=10001:10001  ExposedPorts=map[8080/tcp:{}]  Entrypoint=[java -jar /app/app.jar]
+
+################ PARTIE 3.5 : exploitation
+$ docker compose exec db pg_isready -U appuser -d universite
+/run/postgresql:5432 - accepting connections
+
+--- contenu de la table etudiants en base ---
+ id |    email     |     nom     
+----+--------------+-------------
+  1 | sara@univ.ma | Sara Alaoui
+(1 row)
+
+
+################ TEST DE PERSISTANCE (volume nomme)
+--- donnees AVANT ---
+[{"id":1,"nom":"Sara Alaoui","email":"sara@univ.ma"}]
+
+$ docker compose down   (les conteneurs sont detruits)
+ Container gestion-etudiants-db-1 Stopped 
+ Container gestion-etudiants-db-1 Removing 
+ Container gestion-etudiants-db-1 Removed 
+ Network gestion-etudiants_reseau_interne Removing 
+ Network gestion-etudiants_reseau_interne Removed 
+
+$ docker volume ls | grep donnees_postgres   (le volume SURVIT)
+local     gestion-etudiants_donnees_postgres
+
+$ docker compose up -d   (nouveaux conteneurs)
+ Container gestion-etudiants-db-1 Waiting 
+ Container gestion-etudiants-db-1 Healthy 
+ Container gestion-etudiants-web-1 Starting 
+ Container gestion-etudiants-web-1 Started 
+--- donnees APRES recreation des conteneurs ---
+[{"id":1,"nom":"Sara Alaoui","email":"sara@univ.ma"}]
+
+>>> Les donnees sont conservees : le volume nomme survit a docker compose down.
+>>> (docker compose down -v les supprimerait en revanche)
