@@ -1,5 +1,11 @@
 # Gestion des étudiants — Atelier 5 DevOps
 
+# Gestion des étudiants — Atelier 5 DevOps
+
+![CI](https://github.com/MeryemBennisse/gestion-etudiants/actions/workflows/ci.yml/badge.svg)
+
+API REST de gestion d'étudiants, conteneurisée avec Docker et orchestrée
+
 API REST de gestion d'étudiants, conteneurisée avec Docker et orchestrée
 avec Docker Compose (Spring Boot + PostgreSQL).
 
