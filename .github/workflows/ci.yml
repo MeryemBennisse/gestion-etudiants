@@ -83,3 +83,53 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+  deploy-k8s:
+    name: Déploiement Kubernetes et tests de fumée
+    needs: image
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ${{ needs.image.outputs.image }}:sha-${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Démarrer un cluster Minikube
+        uses: medyagh/setup-minikube@latest
+      - name: Créer le namespace
+        run: kubectl apply -f k8s/00-namespace.yaml
+      - name: Créer le secret de la base
+        run: |
+          kubectl -n etudiants create secret generic db-credentials \
+            --from-literal=POSTGRES_USER=appuser \
+            --from-literal=POSTGRES_DB=universite \
+            --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 16)"
+      - name: Appliquer les manifestes
+        run: kubectl apply -f k8s/
+      - name: Déployer l'image de ce commit
+        run: kubectl -n etudiants set image deployment/web web="$IMAGE"
+      - name: Attendre la base de données
+        run: kubectl -n etudiants rollout status statefulset/db --timeout=300s
+      - name: Attendre le déploiement
+        run: kubectl -n etudiants rollout status deployment/web --timeout=300s
+      - name: Ouvrir un tunnel vers le service
+        run: |
+          kubectl -n etudiants port-forward service/web 8080:8080 &
+          sleep 5
+      - name: Tests de fumée
+        run: mvn -B test -Dtest=RunCucumberTest -Dcucumber.filter.tags="@smoke" -Dapp.baseUrl=http://localhost:8080
+      - name: Diagnostic en cas d'échec
+        if: failure()
+        run: |
+          kubectl -n etudiants get all
+          kubectl -n etudiants describe pods -l app=web
+          kubectl -n etudiants logs -l app=web --tail=100 --all-containers
+      - name: Publier le rapport de fumée
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-smoke
+          path: target/cucumber-report
